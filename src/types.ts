@@ -43,6 +43,8 @@ export type ContactSubmission = {
   assigned_to_id2: number | null
   assigned_to_name2: string | null
   ip: string | null
+  spam_score?: number
+  spam_reasons?: string
 }
 
 export type Announcement = {

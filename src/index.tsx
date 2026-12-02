@@ -9,7 +9,8 @@ import { htmlToMarkdown, llmsTxt } from './geo'
 import { GUIDES, v2Careers, v2Guide, v2GuideIndex } from './guides'
 import type { NewsItem, SlideItem, HistoryItem, SolutionData, SolutionFeature, ContactSubmission } from './types'
 
-const app = new Hono<{ Bindings: { itmoou_db: D1Database; itmoou_files: R2Bucket; ADMIN_PASSWORD: string; FORM_SECRET?: string } }>()
+import { scoreSpam, isSpamScore, ALLOWED_INQUIRY_TYPES } from './spam'
+const app = new Hono<{ Bindings: { itmoou_db: D1Database; itmoou_files: R2Bucket; ADMIN_PASSWORD: string; FORM_SECRET?: string; TURNSTILE_SITE_KEY?: string; TURNSTILE_SECRET_KEY?: string; CONTACT_TO_EMAIL?: string; RESEND_API_KEY?: string; TEAMS_WEBHOOK_URL?: string } }>()
 
 // www.itmoou.com 처럼 대표 주소가 아닌 우리 호스트로 들어오면 itmoou.com 으로 301 - Search Console 「적절한 표준 태그가 포함된 대체 페이지」(11-26)의 원인인 www 중복을 없앤다.
 // pages.dev 미리보기 주소와 로컬(127.0.0.1)은 그대로 둔다.
@@ -140,7 +141,7 @@ app.get('/privacy-policy', (c) => {
 // 문의 (신규 경로) - 기존 스팸 방어 파이프라인 재사용
 app.get('/contact', async (c) => {
   const formToken = c.env.FORM_SECRET ? await generateFormToken(c.env.FORM_SECRET) : ''
-  return c.html(v2Contact({ formToken }))
+  return c.html(v2Contact({ formToken, turnstileSiteKey: c.env.TURNSTILE_SITE_KEY }))
 })
 
 app.post('/contact', async (c) => {
@@ -179,15 +180,41 @@ app.post('/contact', async (c) => {
   }
 
   if (!name || !email || !inquiry_type || !rawMessage) {
-    return c.html(v2Contact({ error: '필수 항목을 모두 입력해주세요.' }))
+    return c.html(v2Contact({ error: '필수 항목을 모두 입력해주세요.', turnstileSiteKey: c.env.TURNSTILE_SITE_KEY }))
   }
+
+  // 유형 값이 선택지 밖이면 봇(폼을 거치지 않은 전송)으로 보고 저장하지 않는다
+  if (!ALLOWED_INQUIRY_TYPES.has(inquiry_type)) {
+    await logSpam(c.env.itmoou_db, ip, email, 'invalid_type')
+    return c.html(v2Contact({ success: true }))
+  }
+
+  // Turnstile(설정돼 있을 때만): 토큰 검증 실패 = 봇
+  if (c.env.TURNSTILE_SECRET_KEY) {
+    const ok = await verifyTurnstile(c.env.TURNSTILE_SECRET_KEY, (body.get('cf-turnstile-response') as string) || '', ip)
+    if (!ok) {
+      await logSpam(c.env.itmoou_db, ip, email, 'turnstile')
+      return c.html(v2Contact({ success: true }))
+    }
+  }
+
+  // 규칙 점수: 기준 이상이면 status='spam' 으로 격리(저장은 하되 알림 없음, 관리자가 복구 가능)
+  const spam = scoreSpam({ name, email, phone, company, inquiry_type, message: rawMessage, country: c.req.header('CF-IPCountry') || '' })
+  const quarantined = isSpamScore(spam.score)
 
   const ticketNo = generateTrackingId()
   await c.env.itmoou_db.prepare(
-    'INSERT INTO contact_submissions (name, email, phone, inquiry_type, message, lang, ticket_no, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind(name, email, phone, inquiry_type, message, 'ko', ticketNo, ip).run()
+    'INSERT INTO contact_submissions (name, email, phone, inquiry_type, message, lang, ticket_no, ip, status, spam_score, spam_reasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(name, email, phone, inquiry_type, message, 'ko', ticketNo, ip, quarantined ? 'spam' : 'new', spam.score, spam.reasons.join(',')).run()
 
-  await sendContactEmail(c.env.RESEND_API_KEY, { name, email, phone, inquiry_type, message, lang: 'ko', ticketNo })
+  if (quarantined) {
+    await logSpam(c.env.itmoou_db, ip, email, `score_${spam.score}`)
+    return c.html(v2Contact({ success: true, ticketNo }))
+  }
+
+  // 내부 통지 수신자: Pages 환경변수 CONTACT_TO_EMAIL(없으면 cs@itmoou.com). 2026-12-02 확인: cs@itmoou.com 사서함은 M365에 없음
+  const notifyTo = (c.env.CONTACT_TO_EMAIL || 'cs@itmoou.com').split(',').map(x => x.trim()).filter(Boolean)
+  if (c.env.RESEND_API_KEY) await sendContactEmail(c.env.RESEND_API_KEY, { name, email, phone, inquiry_type, message, lang: 'ko', ticketNo }, notifyTo)
   if (c.env.TEAMS_WEBHOOK_URL) await sendTeamsNotification(c.env.TEAMS_WEBHOOK_URL, { name, email, phone, inquiry_type, message, ticketNo, lang: 'ko', created_at: new Date().toISOString() })
 
   return c.html(v2Contact({ success: true, ticketNo }))
@@ -1310,12 +1337,23 @@ function isSuspiciousEmail(email: string): boolean {
   return false
 }
 
+async function verifyTurnstile(secret: string, token: string, ip: string): Promise<boolean> {
+  if (!token) return false
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ secret, response: token, remoteip: ip || undefined }),
+    })
+    const j = await res.json<{ success: boolean }>()
+    return j.success === true
+  } catch { return false }
+}
 async function logSpam(db: D1Database, ip: string, email: string, reason: string): Promise<void> {
   await db.prepare('INSERT INTO spam_logs (ip, email, reason) VALUES (?, ?, ?)')
     .bind(ip || null, email || null, reason).run().catch(() => {})
 }
 
-async function sendContactEmail(apiKey: string, data: { name: string; email: string; phone: string; inquiry_type: string; message: string; lang: string; ticketNo: string }) {
+async function sendContactEmail(apiKey: string, data: { name: string; email: string; phone: string; inquiry_type: string; message: string; lang: string; ticketNo: string }, to: string[] = ['cs@itmoou.com']) {
   const inquiryLabels: Record<string, string> = {
     product: '제품 문의', solution: '솔루션 문의', support: '기술 지원', partnership: '파트너십', etc: '기타',
   }
@@ -1382,7 +1420,7 @@ async function sendContactEmail(apiKey: string, data: { name: string; email: str
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: 'ITMoou Contact <no-reply@itmoou.com>',
-        to: ['cs@itmoou.com'],
+        to,
         reply_to: data.email,
         subject: `[문의] ${label} — ${data.name} / TrackingID#${data.ticketNo}`,
         html,

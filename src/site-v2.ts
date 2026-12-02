@@ -948,7 +948,8 @@ export function v2Newsroom(anns: AnnouncementRow[]): string {
 ` + V2_TAIL
 }
 
-export function v2Contact(opts: { formToken?: string; error?: string; success?: boolean; ticketNo?: string } = {}): string {
+export function v2Contact(opts: { formToken?: string; error?: string; success?: boolean; ticketNo?: string; turnstileSiteKey?: string } = {}): string {
+  const turnstile = opts.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${opts.turnstileSiteKey}" data-size="flexible" style="margin:0.5rem 0 0.25rem"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ''
   const formToken = opts.formToken || ''
   const notice = opts.success
     ? `<div class="fgroup full"><div class="form-note ok">문의가 접수되었습니다. 영업일 기준 1일 내 회신드리겠습니다.${opts.ticketNo ? ` (접수번호 ${opts.ticketNo})` : ''}</div></div>`
@@ -1033,6 +1034,7 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
               <textarea name="message" placeholder="궁금하신 내용을 자유롭게 적어주세요." required></textarea>
             </div>
             <div class="full">
+              ${turnstile}
               <button class="btn btn-dark btn-lg" type="submit" style="width:100%">문의 보내기</button>
               
             </div>
