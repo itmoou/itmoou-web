@@ -4,7 +4,7 @@ import { serveStatic } from 'hono/cloudflare-workers'
 import { getTranslation, getLocalizedPath, type Language } from './i18n'
 import announcements, { announcementsEn } from './announcements'
 import admin from './admin'
-import { v2Home, v2Company, v2Service, v2Rnd, v2Newsroom, v2Contact, v2Privacy, type AnnouncementRow } from './site-v2'
+import { v2Home, v2Company, v2Service, v2Rnd, v2Newsroom, v2Contact, v2Privacy, type AnnouncementRow, v2Shell } from './site-v2'
 import { htmlToMarkdown, llmsTxt } from './geo'
 import { GUIDES, v2Careers, v2Guide, v2GuideIndex } from './guides'
 import type { NewsItem, SlideItem, HistoryItem, SolutionData, SolutionFeature, ContactSubmission } from './types'
@@ -224,6 +224,17 @@ app.post('/contact', async (c) => {
 
   return c.html(v2Contact({ success: true, ticketNo }))
 })
+
+// 404: 사이트 틀을 갖춘 안내 페이지(2026-12-02 QA 지적)
+app.notFound((c) => c.html(v2Shell('/404', '페이지를 찾을 수 없습니다 | 아이티무유', '요청하신 페이지가 없습니다.', `
+  <section class="subhero">
+    <div class="wrap">
+      <p class="crumb">ITmoou — 404</p>
+      <h1>페이지를 찾을 수 없습니다</h1>
+      <p class="sub">주소가 바뀌었거나 없는 페이지입니다.</p>
+      <p style="margin-top:28px;"><a class="btn btn-dark" href="/">홈으로</a> <a class="btn" href="/contact" style="margin-left:8px;">문의하기</a></p>
+    </div>
+  </section>`), 404))
 
 // 구 지원센터 경로 → 문의
 app.get('/support/customer', (c) => c.redirect('/contact', 301))
