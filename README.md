@@ -215,3 +215,5 @@ npm run deploy
 
 발송 결과는 D1 `notify_logs`(관리자 문의 목록 「통지」 칸), 스팸 격리는 `contact_submissions.status='spam'`(관리자 스팸 탭, 「스팸 아님」 복구).
 
+
+> 2026-12-02: Turnstile 키·Resend 키 교체 뒤 재배포.
