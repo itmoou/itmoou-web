@@ -203,3 +203,15 @@ npm run deploy
 ## 문의
 - 이메일: cs@itmoou.com
 - 전화: 043-715-8553
+
+## 문의 접수 환경변수 (2026-12-02)
+
+| 이름 | 종류 | 뜻 |
+|---|---|---|
+| RESEND_API_KEY | 비밀 | Resend 발송 키(itmoou 팀, 키 이름 itmoou-web-contact). 접수 메일(cs@itmoou.com)·고객 자동회신 |
+| CONTACT_TO_EMAIL | 일반(선택) | 내부 통지 수신자, 쉼표로 여러 명. 없으면 cs@itmoou.com |
+| TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY | 일반 / 비밀 | 있으면 문의 폼에 Turnstile 위젯·검증. 없으면 규칙 점수만 |
+| TEAMS_WEBHOOK_URL | 비밀 | Teams 알림 |
+
+발송 결과는 D1 `notify_logs`(관리자 문의 목록 「통지」 칸), 스팸 격리는 `contact_submissions.status='spam'`(관리자 스팸 탭, 「스팸 아님」 복구).
+
