@@ -1367,61 +1367,74 @@ async function sendContactEmail(apiKey: string, data: { name: string; email: str
     product: '제품 문의', solution: '솔루션 문의', support: '기술 지원', partnership: '파트너십', etc: '기타',
   }
   const label = inquiryLabels[data.inquiry_type] || data.inquiry_type
-  const html = `
-<div style="font-family:sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;">
-  <div style="background:#003366;padding:1.5rem 2rem;color:white;">
-    <h2 style="margin:0;font-size:1.3rem;">ITMoou — 새 문의가 접수되었습니다</h2>
-  </div>
-  <div style="padding:2rem;background:#fff;">
-    <table style="width:100%;border-collapse:collapse;font-size:0.95rem;">
-      <tr><td style="padding:0.6rem 0;color:#888;width:120px;">TrackingID</td><td style="padding:0.6rem 0;color:#222;font-weight:700;font-family:monospace;">TrackingID#${data.ticketNo}</td></tr>
-      <tr><td style="padding:0.6rem 0;color:#888;">이름</td><td style="padding:0.6rem 0;color:#222;font-weight:600;">${data.name}</td></tr>
-      <tr><td style="padding:0.6rem 0;color:#888;">이메일</td><td style="padding:0.6rem 0;color:#0052A5;">${data.email}</td></tr>
-      <tr><td style="padding:0.6rem 0;color:#888;">전화번호</td><td style="padding:0.6rem 0;color:#222;">${data.phone || '—'}</td></tr>
-      <tr><td style="padding:0.6rem 0;color:#888;">문의 유형</td><td style="padding:0.6rem 0;"><span style="background:#e6f0ff;color:#0052A5;padding:0.2rem 0.6rem;border-radius:4px;font-size:0.85rem;">${label}</span></td></tr>
-      <tr><td style="padding:0.6rem 0;color:#888;">언어</td><td style="padding:0.6rem 0;color:#666;">${data.lang === 'en' ? '🇺🇸 English' : '🇰🇷 한국어'}</td></tr>
-    </table>
-    <div style="margin-top:1.5rem;padding:1.2rem;background:#f9f9f9;border-radius:6px;border-left:3px solid #0052A5;">
-      <p style="color:#888;font-size:0.85rem;margin-bottom:0.5rem;">문의 내용</p>
-      <p style="color:#222;line-height:1.7;white-space:pre-wrap;">${data.message}</p>
-    </div>
-  </div>
-  <div style="padding:1rem 2rem;background:#f5f5f5;font-size:0.8rem;color:#aaa;text-align:center;">
-    itmoou.com Contact Us 폼을 통해 접수된 문의입니다.
-  </div>
-</div>`
+  // 메일 클라이언트 호환: 테이블 + 인라인 CSS + 시스템 글꼴. 고객 입력은 전부 esc() 를 거친다.
+  const esc = (s: string) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  const multiline = (s: string) => esc(s).replace(/\r?\n/g, '<br>')
+  // 폼이 본문 앞에 붙인 「[회사] 이름」 줄을 분리해 메타 행으로 올린다
+  const cm = data.message.match(/^\[회사\]\s*([^\n]*?)\s*(?:\n\s*\n|\n|$)/)
+  const company = cm ? cm[1] : ''
+  const body = cm ? data.message.slice(cm[0].length).trim() : data.message
+  const en = data.lang === 'en'
+  const FONT = `-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',Helvetica,Arial,sans-serif`
+  const MONO = `ui-monospace,SFMono-Regular,Menlo,Consolas,monospace`
+  const INK = '#101418', SOFT = '#525d69', LINE = '#e3e6ea', BRAND = '#0052a5'
+  const ticket = `TrackingID#${esc(data.ticketNo)}`
+  const wrap = (title: string, inner: string, footer: string) => `
+<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
+<style>@media (max-width:480px){.pad{padding-left:20px!important;padding-right:20px!important}.lbl{width:72px!important}}</style>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f6f8" style="background:#f5f6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:600px;background:#ffffff;border:1px solid ${LINE};border-top:3px solid ${BRAND};border-radius:4px;font-family:${FONT};color:${INK};">
+  <tr><td class="pad" bgcolor="#ffffff" style="padding:28px 32px 0;"><img src="https://itmoou.com/images/logo-web.png" width="120" height="25" alt="IT MOO U" style="display:block;border:0;width:120px;height:25px;"></td></tr>
+  <tr><td class="pad" bgcolor="#ffffff" style="padding:24px 32px 0;font-size:20px;line-height:28px;font-weight:700;color:${INK};">${title}</td></tr>
+  <tr><td class="pad" bgcolor="#ffffff" style="padding:20px 32px 32px;font-size:15px;line-height:1.75;color:${INK};word-break:keep-all;overflow-wrap:anywhere;">${inner}</td></tr>
+  <tr><td class="pad" bgcolor="#f5f6f8" style="padding:20px 32px;border-top:1px solid ${LINE};font-size:12px;line-height:18px;color:${SOFT};">${footer}</td></tr>
+</table></td></tr></table>`
+  const row = (k: string, v: string) => `<tr><td class="lbl" valign="top" width="96" style="width:96px;padding:10px 0;border-bottom:1px solid #eef0f3;font-size:13px;line-height:22px;color:${SOFT};">${k}</td><td valign="top" style="padding:10px 0;border-bottom:1px solid #eef0f3;font-size:15px;line-height:22px;color:${INK};">${v}</td></tr>`
+  const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid ${LINE};">${rows}</table>`
+  const link = (href: string, text: string) => `<a href="${href}" style="color:${BRAND};text-decoration:underline;">${text}</a>`
+  const badge = `<span style="display:inline-block;background:#edf3fa;color:#003d7c;padding:2px 8px;border-radius:2px;font-size:13px;font-weight:700;">${esc(label)}</span>`
+  const ticketMono = `<span style="font-family:${MONO};font-weight:700;letter-spacing:0.02em;">${ticket}</span>`
+  const msgLabel = (t: string) => `<div style="margin:28px 0 8px;font-family:${MONO};font-size:12px;line-height:18px;letter-spacing:0.02em;color:${SOFT};">${t}</div>`
 
-  const replyHtml = data.lang === 'en' ? `
-<div style="font-family:sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;">
-  <div style="background:#003366;padding:1.5rem 2rem;color:white;">
-    <h2 style="margin:0;font-size:1.3rem;">ITMoou — Inquiry Received</h2>
-  </div>
-  <div style="padding:2rem;background:#fff;line-height:1.7;color:#333;">
-    <p>Dear <strong>${data.name}</strong>,</p>
-    <p>Thank you for contacting ITMoou. We have received your inquiry and will get back to you as soon as possible.</p>
-    <p style="margin-top:1.5rem;padding:1rem;background:#f9f9f9;border-left:3px solid #0052A5;border-radius:4px;">
-      <strong>TrackingID:</strong> <span style="font-family:monospace;font-weight:700;">TrackingID#${data.ticketNo}</span><br>
-      <strong>Inquiry Type:</strong> ${label}<br>
-      <strong>Message:</strong> ${data.message}
-    </p>
-    <p style="margin-top:1.5rem;">Best regards,<br><strong>ITMoou Customer Support</strong><br>cs@itmoou.com / 043-715-8553</p>
-  </div>
-</div>` : `
-<div style="font-family:sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;">
-  <div style="background:#003366;padding:1.5rem 2rem;color:white;">
-    <h2 style="margin:0;font-size:1.3rem;">ITMoou — 문의 접수 확인</h2>
-  </div>
-  <div style="padding:2rem;background:#fff;line-height:1.7;color:#333;">
-    <p><strong>${data.name}</strong> 님, 안녕하세요.</p>
-    <p>ITMoou에 문의해 주셔서 감사합니다. 문의가 정상적으로 접수되었으며, 빠른 시일 내에 답변 드리겠습니다.</p>
-    <p style="margin-top:1.5rem;padding:1rem;background:#f9f9f9;border-left:3px solid #0052A5;border-radius:4px;">
-      <strong>TrackingID:</strong> <span style="font-family:monospace;font-weight:700;">TrackingID#${data.ticketNo}</span><br>
-      <strong>문의 유형:</strong> ${label}<br>
-      <strong>문의 내용:</strong> ${data.message}
-    </p>
-    <p style="margin-top:1.5rem;">감사합니다.<br><strong>ITMoou 고객지원팀</strong><br>cs@itmoou.com / 043-715-8553</p>
-  </div>
-</div>`
+  const html = wrap('새 문의가 접수되었습니다', `
+    ${table(
+      row('접수번호', ticketMono) +
+      row('문의 유형', badge) +
+      (company ? row('회사', `<strong>${esc(company)}</strong>`) : '') +
+      row('이름', `<strong>${esc(data.name)}</strong>`) +
+      row('이메일', link('mailto:' + esc(data.email), esc(data.email))) +
+      row('전화번호', data.phone ? link('tel:' + esc(data.phone.replace(/[^0-9+]/g, '')), esc(data.phone)) : `<span style="color:${SOFT};">미입력</span>`) +
+      row('언어', en ? 'English' : '한국어'))}
+    ${msgLabel('문의 내용')}
+    <div style="font-size:15px;line-height:1.75;color:${INK};">${multiline(body)}</div>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;"><tr><td bgcolor="${BRAND}" style="background:${BRAND};border-radius:4px;"><a href="https://itmoou.com/admin/contacts" style="display:inline-block;padding:14px 24px;font-size:15px;font-weight:700;line-height:20px;color:#ffffff;text-decoration:none;">관리자에서 확인</a></td></tr></table>`,
+    'itmoou.com 문의 폼으로 접수된 문의입니다. 이 메일에 답장하면 고객 이메일로 바로 회신됩니다.')
+
+  const summary = body.length > 300 ? body.slice(0, 300) + '...' : body
+  const companyLine = (k: string) => company ? row(k, esc(company)) : ''
+  const corp = en
+    ? `ITMoou Co., Ltd. · CEO Youngmin Sim<br>51 Gongdan-ro 126beon-gil, Heungdeok-gu, Cheongju, Chungcheongbuk-do, Korea (Cheongju Industrial Complex Startup Center, Suite 502)<br>Business Reg. No. 229-81-43410<br>This message is sent from a send-only address. Please contact us at ${link('mailto:cs@itmoou.com', 'cs@itmoou.com')}.`
+    : `아이티무유 주식회사 · 대표이사 심영민<br>충청북도 청주시 흥덕구 공단로126번길 51, 청주산단스타트업센터 502호<br>사업자등록번호 229-81-43410<br>이 메일은 발신 전용입니다. 문의는 ${link('mailto:cs@itmoou.com', 'cs@itmoou.com')} 으로 보내 주세요.`
+  const contact = `${link('mailto:cs@itmoou.com', 'cs@itmoou.com')}<span style="color:#98a2ad;padding:0 6px;">/</span>${link('tel:0437158553', '043-715-8553')}`
+
+  const replyHtml = en ? wrap('Inquiry Received', `
+    <p style="margin:0 0 12px;">Dear <strong>${esc(data.name)}</strong>,</p>
+    <p style="margin:0 0 24px;">Thank you for contacting ITMoou. We have received your inquiry and will reply <strong>within one business day</strong>.</p>
+    ${table(
+      row('Tracking ID', `<span style="font-family:${MONO};font-size:18px;font-weight:700;letter-spacing:0.02em;">${ticket}</span>`) +
+      row('Inquiry Type', esc(label)) + companyLine('Company'))}
+    ${msgLabel('Your message')}
+    <div style="font-size:15px;line-height:1.75;">${multiline(summary)}</div>
+    <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid ${LINE};">Best regards,<br><strong>ITMoou Customer Support</strong><br>${contact}</p>`, corp)
+  : wrap('문의 접수 확인', `
+    <p style="margin:0 0 12px;"><strong>${esc(data.name)}</strong> 님, 안녕하세요.</p>
+    <p style="margin:0 0 24px;">ITMoou에 문의해 주셔서 감사합니다. 문의가 정상적으로 접수되었으며, <strong>빠른 시일 내</strong>에 답변 드리겠습니다.</p>
+    ${table(
+      row('접수번호', `<span style="font-family:${MONO};font-size:18px;font-weight:700;letter-spacing:0.02em;">${ticket}</span>`) +
+      row('문의 유형', esc(label)) + companyLine('회사'))}
+    ${msgLabel('문의 내용')}
+    <div style="font-size:15px;line-height:1.75;">${multiline(summary)}</div>
+    <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid ${LINE};">감사합니다.<br><strong>ITMoou 고객지원팀</strong><br>${contact}</p>`, corp)
 
   const auth = { 'Authorization': `Bearer ${apiKey}` }
   return Promise.all([
@@ -1429,7 +1442,7 @@ async function sendContactEmail(apiKey: string, data: { name: string; email: str
       from: 'ITMoou Contact <no-reply@itmoou.com>',
       to,
       reply_to: data.email,
-      subject: `[문의] ${label} — ${data.name} / TrackingID#${data.ticketNo}`,
+      subject: `[문의] ${label} · ${data.name} / TrackingID#${data.ticketNo}`,
       html,
     }, 'mail'),
     postJson('https://api.resend.com/emails', auth, {
