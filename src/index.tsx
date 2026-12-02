@@ -203,9 +203,10 @@ app.post('/contact', async (c) => {
   const quarantined = isSpamScore(spam.score)
 
   const ticketNo = generateTrackingId()
-  await c.env.itmoou_db.prepare(
+  const inserted = await c.env.itmoou_db.prepare(
     'INSERT INTO contact_submissions (name, email, phone, inquiry_type, message, lang, ticket_no, ip, status, spam_score, spam_reasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(name, email, phone, inquiry_type, message, 'ko', ticketNo, ip, quarantined ? 'spam' : 'new', spam.score, spam.reasons.join(',')).run()
+  const contactId = Number(inserted.meta?.last_row_id ?? 0) || null
 
   if (quarantined) {
     await logSpam(c.env.itmoou_db, ip, email, `score_${spam.score}`)
@@ -214,8 +215,12 @@ app.post('/contact', async (c) => {
 
   // 내부 통지 수신자: Pages 환경변수 CONTACT_TO_EMAIL(없으면 cs@itmoou.com). 2026-12-02 확인: cs@itmoou.com 사서함은 M365에 없음
   const notifyTo = (c.env.CONTACT_TO_EMAIL || 'cs@itmoou.com').split(',').map(x => x.trim()).filter(Boolean)
-  if (c.env.RESEND_API_KEY) await sendContactEmail(c.env.RESEND_API_KEY, { name, email, phone, inquiry_type, message, lang: 'ko', ticketNo }, notifyTo)
-  if (c.env.TEAMS_WEBHOOK_URL) await sendTeamsNotification(c.env.TEAMS_WEBHOOK_URL, { name, email, phone, inquiry_type, message, ticketNo, lang: 'ko', created_at: new Date().toISOString() })
+  // 통지 발송 결과를 notify_logs 에 남긴다(관리자 목록에 표시). 비밀값은 기록하지 않는다.
+  const notifyResults: NotifyResult[] = []
+  if (c.env.RESEND_API_KEY) notifyResults.push(...await sendContactEmail(c.env.RESEND_API_KEY, { name, email, phone, inquiry_type, message, lang: 'ko', ticketNo }, notifyTo))
+  else notifyResults.push({ channel: 'mail', ok: false, status: 0, detail: 'RESEND_API_KEY 없음' })
+  if (c.env.TEAMS_WEBHOOK_URL) notifyResults.push(await sendTeamsNotification(c.env.TEAMS_WEBHOOK_URL, { name, email, phone, inquiry_type, message, ticketNo, lang: 'ko', created_at: new Date().toISOString() }))
+  await logNotify(c.env.itmoou_db, contactId, notifyResults)
 
   return c.html(v2Contact({ success: true, ticketNo }))
 })
@@ -1246,21 +1251,11 @@ function getCustomerSupportHTML(lang: Language = 'ko', sections: Record<string, 
   `, '', lang, t.support.customerSubtitle, '/support/customer', seoTitle, seoDesc)
 }
 
-async function sendTeamsNotification(webhookUrl: string, data: { name: string; email: string; phone: string; inquiry_type: string; message: string; ticketNo: string; lang: string; created_at: string }) {
-  await fetch(webhookUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ticketNo: data.ticketNo,
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      inquiry_type: data.inquiry_type,
-      message: data.message,
-      lang: data.lang,
-      created_at: data.created_at,
-    }),
-  }).catch(() => {})
+async function sendTeamsNotification(webhookUrl: string, data: { name: string; email: string; phone: string; inquiry_type: string; message: string; ticketNo: string; lang: string; created_at: string }): Promise<NotifyResult> {
+  return postJson(webhookUrl, {}, {
+    ticketNo: data.ticketNo, name: data.name, email: data.email, phone: data.phone,
+    inquiry_type: data.inquiry_type, message: data.message, lang: data.lang, created_at: data.created_at,
+  }, 'teams')
 }
 
 function generateTrackingId(): string {
@@ -1353,7 +1348,21 @@ async function logSpam(db: D1Database, ip: string, email: string, reason: string
     .bind(ip || null, email || null, reason).run().catch(() => {})
 }
 
-async function sendContactEmail(apiKey: string, data: { name: string; email: string; phone: string; inquiry_type: string; message: string; lang: string; ticketNo: string }, to: string[] = ['cs@itmoou.com']) {
+type NotifyResult = { channel: string; ok: boolean; status: number; detail: string }
+async function postJson(url: string, headers: Record<string, string>, body: unknown, channel: string): Promise<NotifyResult> {
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
+    const text = (await res.text().catch(() => '')).slice(0, 300)
+    return { channel, ok: res.ok, status: res.status, detail: res.ok ? '' : text }
+  } catch (e) {
+    return { channel, ok: false, status: 0, detail: String((e as Error)?.message || e).slice(0, 300) }
+  }
+}
+async function logNotify(db: D1Database, contactId: number | null, results: NotifyResult[]): Promise<void> {
+  if (!results.length) return
+  await db.batch(results.map(r => db.prepare('INSERT INTO notify_logs (contact_id, channel, ok, status, detail) VALUES (?, ?, ?, ?, ?)').bind(contactId, r.channel, r.ok ? 1 : 0, r.status, r.detail))).catch(() => {})
+}
+async function sendContactEmail(apiKey: string, data: { name: string; email: string; phone: string; inquiry_type: string; message: string; lang: string; ticketNo: string }, to: string[] = ['cs@itmoou.com']): Promise<NotifyResult[]> {
   const inquiryLabels: Record<string, string> = {
     product: '제품 문의', solution: '솔루션 문의', support: '기술 지원', partnership: '파트너십', etc: '기타',
   }
@@ -1414,28 +1423,21 @@ async function sendContactEmail(apiKey: string, data: { name: string; email: str
   </div>
 </div>`
 
-  await Promise.all([
-    fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: 'ITMoou Contact <no-reply@itmoou.com>',
-        to,
-        reply_to: data.email,
-        subject: `[문의] ${label} — ${data.name} / TrackingID#${data.ticketNo}`,
-        html,
-      }),
-    }),
-    fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: 'ITMoou <no-reply@itmoou.com>',
-        to: [data.email],
-        subject: data.lang === 'en' ? `[ITMoou] Your inquiry has been received - TrackingID#${data.ticketNo}` : `[ITMoou] 문의가 접수되었습니다 - TrackingID#${data.ticketNo}`,
-        html: replyHtml,
-      }),
-    }),
+  const auth = { 'Authorization': `Bearer ${apiKey}` }
+  return Promise.all([
+    postJson('https://api.resend.com/emails', auth, {
+      from: 'ITMoou Contact <no-reply@itmoou.com>',
+      to,
+      reply_to: data.email,
+      subject: `[문의] ${label} — ${data.name} / TrackingID#${data.ticketNo}`,
+      html,
+    }, 'mail'),
+    postJson('https://api.resend.com/emails', auth, {
+      from: 'ITMoou <no-reply@itmoou.com>',
+      to: [data.email],
+      subject: data.lang === 'en' ? `[ITMoou] Your inquiry has been received - TrackingID#${data.ticketNo}` : `[ITMoou] 문의가 접수되었습니다 - TrackingID#${data.ticketNo}`,
+      html: replyHtml,
+    }, 'mail_reply'),
   ])
 }
 
