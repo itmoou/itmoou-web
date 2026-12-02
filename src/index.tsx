@@ -182,6 +182,11 @@ app.post('/contact', async (c) => {
   if (!name || !email || !inquiry_type || !rawMessage) {
     return c.html(v2Contact({ error: '필수 항목을 모두 입력해주세요.', turnstileSiteKey: c.env.TURNSTILE_SITE_KEY }))
   }
+  // 개인정보 수집·이용 동의(대표 결정 2026-12-02-4): 동의 없으면 접수하지 않는다
+  if (!((body.get('privacy_agree') as string) || '')) {
+    return c.html(v2Contact({ error: '개인정보 수집·이용에 동의해 주세요.', turnstileSiteKey: c.env.TURNSTILE_SITE_KEY }))
+  }
+  const privacyAgreedAt = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19)
 
   // 유형 값이 선택지 밖이면 봇(폼을 거치지 않은 전송)으로 보고 저장하지 않는다
   if (!ALLOWED_INQUIRY_TYPES.has(inquiry_type)) {
@@ -204,8 +209,8 @@ app.post('/contact', async (c) => {
 
   const ticketNo = generateTrackingId()
   const inserted = await c.env.itmoou_db.prepare(
-    'INSERT INTO contact_submissions (name, email, phone, inquiry_type, message, lang, ticket_no, ip, status, spam_score, spam_reasons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind(name, email, phone, inquiry_type, message, 'ko', ticketNo, ip, quarantined ? 'spam' : 'new', spam.score, spam.reasons.join(',')).run()
+    'INSERT INTO contact_submissions (name, email, phone, inquiry_type, message, lang, ticket_no, ip, status, spam_score, spam_reasons, privacy_agreed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(name, email, phone, inquiry_type, message, 'ko', ticketNo, ip, quarantined ? 'spam' : 'new', spam.score, spam.reasons.join(','), privacyAgreedAt).run()
   const contactId = Number(inserted.meta?.last_row_id ?? 0) || null
 
   if (quarantined) {

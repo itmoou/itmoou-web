@@ -302,6 +302,7 @@ export function v2Home(): string {
         <li><a href="${LOGINEXIO_URL}" target="_blank" rel="noopener">LogiNexio ↗</a></li>
         <li><a href="/rnd">연구개발</a></li>
         <li><a href="/contact">도입 문의</a></li>
+        <li><a href="/guide">안내</a></li>
       </ul>
     </div>
     <div>
@@ -489,6 +490,7 @@ export function v2Company(history: { year: string; content: string }[] = []): st
         <li><a href="${LOGINEXIO_URL}" target="_blank" rel="noopener">LogiNexio ↗</a></li>
         <li><a href="/rnd">연구개발</a></li>
         <li><a href="/contact">도입 문의</a></li>
+        <li><a href="/guide">안내</a></li>
       </ul>
     </div>
     <div>
@@ -685,6 +687,7 @@ ${faqSectionHtml(SERVICE_FAQ, 'faq')}
         <li><a href="${LOGINEXIO_URL}" target="_blank" rel="noopener">LogiNexio ↗</a></li>
         <li><a href="/rnd">연구개발</a></li>
         <li><a href="/contact">도입 문의</a></li>
+        <li><a href="/guide">안내</a></li>
       </ul>
     </div>
     <div>
@@ -806,6 +809,7 @@ export function v2Rnd(): string {
         <li><a href="${LOGINEXIO_URL}" target="_blank" rel="noopener">LogiNexio ↗</a></li>
         <li><a href="/rnd">연구개발</a></li>
         <li><a href="/contact">도입 문의</a></li>
+        <li><a href="/guide">안내</a></li>
       </ul>
     </div>
     <div>
@@ -931,6 +935,7 @@ export function v2Newsroom(anns: AnnouncementRow[]): string {
         <li><a href="${LOGINEXIO_URL}" target="_blank" rel="noopener">LogiNexio ↗</a></li>
         <li><a href="/rnd">연구개발</a></li>
         <li><a href="/contact">도입 문의</a></li>
+        <li><a href="/guide">안내</a></li>
       </ul>
     </div>
     <div>
@@ -1034,6 +1039,14 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
               <textarea id="f-message" name="message" placeholder="궁금하신 내용을 자유롭게 적어주세요." required></textarea>
             </div>
             <div class="full">
+              <div class="fgroup full">
+                <label for="f-privacy" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-weight:600;">
+                  <input type="checkbox" id="f-privacy" name="privacy_agree" value="1" required style="margin-top:5px;flex:none;">
+                  <span>개인정보 수집·이용에 동의합니다. <span class="req">*</span><br>
+                    <span style="display:block;margin-top:6px;font-size:0.84rem;font-weight:400;color:var(--ink-soft);line-height:1.6;">수집 항목: 회사명, 담당자명, 이메일 주소, 연락처, 문의 내용 · 목적: 문의 접수·상담 및 회신, 서비스 도입 안내 · 보유 기간: 목적 달성 시 지체 없이 파기(관련 법령에 따른 보관 제외). 동의하지 않으시면 문의를 접수할 수 없습니다. <a href="/privacy-policy" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600;">개인정보처리방침 보기</a></span>
+                  </span>
+                </label>
+              </div>
               ${turnstile}
               <button class="btn btn-dark btn-lg" type="submit" style="width:100%">문의 보내기</button>
               
@@ -1078,6 +1091,7 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
         <li><a href="${LOGINEXIO_URL}" target="_blank" rel="noopener">LogiNexio ↗</a></li>
         <li><a href="/rnd">연구개발</a></li>
         <li><a href="/contact">도입 문의</a></li>
+        <li><a href="/guide">안내</a></li>
       </ul>
     </div>
     <div>
