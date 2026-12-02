@@ -1543,6 +1543,18 @@ admin.get('/contacts', async (c) => {
   const counts = await db.prepare(
     "SELECT status, COUNT(*) as cnt FROM contact_submissions GROUP BY status"
   ).all<{status:string;cnt:number}>()
+  // 통지 결과(메일·Teams) 요약: 목록 행마다 「✉ ok / ✉ 401」 식으로 표시
+  const notifyMap: Record<number, string> = {}
+  if (results.length) {
+    const ids = results.map(r => r.id).slice(0, 300)
+    const nl = await db.prepare(`SELECT contact_id, channel, ok, status FROM notify_logs WHERE contact_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`).bind(...ids)
+      .all<{contact_id:number;channel:string;ok:number;status:number}>().catch(() => ({ results: [] as {contact_id:number;channel:string;ok:number;status:number}[] }))
+    for (const n of nl.results) {
+      const icon = n.channel === 'teams' ? 'Teams' : n.channel === 'mail_reply' ? '회신' : '✉'
+      const tag = `${icon} ${n.ok ? 'ok' : (n.status || '실패')}`
+      notifyMap[n.contact_id] = notifyMap[n.contact_id] ? `${notifyMap[n.contact_id]} · ${tag}` : tag
+    }
+  }
   const cntMap: Record<string,number> = { new:0, in_progress:0, resolved:0, spam:0 }
   for (const r of counts.results) cntMap[r.status] = r.cnt
   const total = cntMap.new + cntMap.in_progress + cntMap.resolved
@@ -1558,7 +1570,7 @@ admin.get('/contacts', async (c) => {
         <td style="font-family:monospace;font-size:0.8rem;color:#0052A5;white-space:nowrap;">TrackingID#${r.ticket_no || '—'}</td>
         <td>${csStatusBadge(r.status)}</td>
         <td style="color:#888;font-size:0.82rem;">${r.created_at?.slice(0,16)}</td>
-        <td>${escapeHtml(r.name)}<br><span style="font-size:0.78rem;color:#888;">${r.lang === 'en' ? '🇺🇸' : '🇰🇷'} ${escapeHtml(r.email)}</span></td>
+        <td>${escapeHtml(r.name)}<br><span style="font-size:0.78rem;color:#888;">${r.lang === 'en' ? '🇺🇸' : '🇰🇷'} ${escapeHtml(r.email)}</span>${notifyMap[r.id] ? `<br><span style="font-size:0.72rem;color:${notifyMap[r.id].includes('ok') ? '#2e7d32' : '#c62828'};">통지 ${escapeHtml(notifyMap[r.id])}</span>` : ''}</td>
         <td><span style="background:#e6f0ff;color:#0052A5;padding:0.2rem 0.5rem;border-radius:4px;font-size:0.8rem;">${CS_INQUIRY_LABELS[r.inquiry_type] || r.inquiry_type}</span></td>
         <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:0.88rem;">${escapeHtml(r.message)}${r.status === 'spam' ? `<br><span style="font-size:0.75rem;color:#999;">점수 ${r.spam_score ?? 0} · ${escapeHtml(r.spam_reasons || '')}</span>` : ''}</td>
         <td style="font-size:0.82rem;color:${r.assigned_to_name ? '#333' : '#bbb'};">${r.status === 'spam'
