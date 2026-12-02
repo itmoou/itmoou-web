@@ -41,7 +41,7 @@ ${geoHead(path, title, desc, opts)}
 <!-- 글꼴 CSS 는 첫 그리기를 막지 않게 비동기로(시스템 글꼴로 먼저 그리고 바꿔 끼움, font-display: swap). LCP 5.9s(11-26 점검) 대응 -->
 <link rel="preload" as="style" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"></noscript>
-<link rel="stylesheet" href="/static/site-v2.css?v=20261126c">
+<link rel="stylesheet" href="/static/site-v2.css?v=20261202a">
 <!-- GA4 - 유입·전환 측정 (개인정보처리방침 §부칙 고지) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-2LV7ZK818L"></script>
 <script>
@@ -310,7 +310,7 @@ export function v2Home(): string {
         <li><a href="/company">회사소개</a></li>
         <li><a href="/newsroom">뉴스룸</a></li>
         <li><a href="/careers">인재영입</a></li>
-        <li><a href="/newsroom">공고</a></li>
+        <li><a href="/announcements">공고</a></li>
         <li><a href="/privacy-policy">개인정보처리방침</a></li>
       </ul>
     </div>
@@ -497,7 +497,7 @@ export function v2Company(history: { year: string; content: string }[] = []): st
         <li><a href="/company">회사소개</a></li>
         <li><a href="/newsroom">뉴스룸</a></li>
         <li><a href="/careers">인재영입</a></li>
-        <li><a href="/newsroom">공고</a></li>
+        <li><a href="/announcements">공고</a></li>
         <li><a href="/privacy-policy">개인정보처리방침</a></li>
       </ul>
     </div>
@@ -693,7 +693,7 @@ ${faqSectionHtml(SERVICE_FAQ, 'faq')}
         <li><a href="/company">회사소개</a></li>
         <li><a href="/newsroom">뉴스룸</a></li>
         <li><a href="/careers">인재영입</a></li>
-        <li><a href="/newsroom">공고</a></li>
+        <li><a href="/announcements">공고</a></li>
         <li><a href="/privacy-policy">개인정보처리방침</a></li>
       </ul>
     </div>
@@ -814,7 +814,7 @@ export function v2Rnd(): string {
         <li><a href="/company">회사소개</a></li>
         <li><a href="/newsroom">뉴스룸</a></li>
         <li><a href="/careers">인재영입</a></li>
-        <li><a href="/newsroom">공고</a></li>
+        <li><a href="/announcements">공고</a></li>
         <li><a href="/privacy-policy">개인정보처리방침</a></li>
       </ul>
     </div>
@@ -939,7 +939,7 @@ export function v2Newsroom(anns: AnnouncementRow[]): string {
         <li><a href="/company">회사소개</a></li>
         <li><a href="/newsroom">뉴스룸</a></li>
         <li><a href="/careers">인재영입</a></li>
-        <li><a href="/newsroom">공고</a></li>
+        <li><a href="/announcements">공고</a></li>
         <li><a href="/privacy-policy">개인정보처리방침</a></li>
       </ul>
     </div>
@@ -1004,24 +1004,24 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
           </div>
           <form class="cform" method="post" action="/contact">${notice}<input type="text" name="_hp" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="_t" value="${formToken}">
             <div class="fgroup">
-              <label>회사명</label>
-              <input type="text" name="company" placeholder="예) 아이티무유 주식회사">
+              <label for="f-company">회사명</label>
+              <input type="text" id="f-company" name="company" placeholder="예) 아이티무유 주식회사">
             </div>
             <div class="fgroup">
-              <label>이름 <span class="req">*</span></label>
-              <input type="text" name="name" placeholder="담당자 성함" required>
+              <label for="f-name">이름 <span class="req">*</span></label>
+              <input type="text" id="f-name" name="name" placeholder="담당자 성함" required>
             </div>
             <div class="fgroup">
-              <label>이메일 <span class="req">*</span></label>
-              <input type="email" name="email" placeholder="name@company.com" required>
+              <label for="f-email">이메일 <span class="req">*</span></label>
+              <input type="email" id="f-email" name="email" placeholder="name@company.com" required>
             </div>
             <div class="fgroup">
-              <label>전화번호</label>
-              <input type="tel" name="phone" placeholder="010-0000-0000">
+              <label for="f-phone">전화번호</label>
+              <input type="tel" id="f-phone" name="phone" placeholder="010-0000-0000">
             </div>
             <div class="fgroup full">
-              <label>문의 유형 <span class="req">*</span></label>
-              <select name="inquiry_type" required>
+              <label for="f-inquiry_type">문의 유형 <span class="req">*</span></label>
+              <select id="f-inquiry_type" name="inquiry_type" required>
                 <option value="">선택해 주세요</option>
                 <option>파일럿 참여</option>
                 <option>제품 데모</option>
@@ -1030,8 +1030,8 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
               </select>
             </div>
             <div class="fgroup full">
-              <label>문의 내용 <span class="req">*</span></label>
-              <textarea name="message" placeholder="궁금하신 내용을 자유롭게 적어주세요." required></textarea>
+              <label for="f-message">문의 내용 <span class="req">*</span></label>
+              <textarea id="f-message" name="message" placeholder="궁금하신 내용을 자유롭게 적어주세요." required></textarea>
             </div>
             <div class="full">
               ${turnstile}
@@ -1051,7 +1051,7 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
           </div>
           <div class="side-card">
             <span class="c-label">채용 문의</span>
-            <p>채용 관련 문의는 채용 홈페이지에서 받고 있습니다.<br><a href="/careers" target="_blank" rel="noopener" style="font-weight:700; color:var(--brand)">recruit.itmoou.com ↗</a></p>
+            <p>채용 관련 문의는 채용 홈페이지에서 받고 있습니다.<br><a href="https://recruit.itmoou.com" target="_blank" rel="noopener" style="font-weight:700; color:var(--brand)">recruit.itmoou.com ↗</a></p>
           </div>
         </div>
       </div>
@@ -1086,7 +1086,7 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
         <li><a href="/company">회사소개</a></li>
         <li><a href="/newsroom">뉴스룸</a></li>
         <li><a href="/careers">인재영입</a></li>
-        <li><a href="/newsroom">공고</a></li>
+        <li><a href="/announcements">공고</a></li>
         <li><a href="/privacy-policy">개인정보처리방침</a></li>
       </ul>
     </div>
