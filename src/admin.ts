@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { setCookie, getCookie, deleteCookie } from 'hono/cookie'
+import { scoreSpam, isSpamScore, splitStoredMessage } from './spam'
 import type { Env, Announcement, Attachment, NewsItem, SlideItem, HistoryItem, SolutionData, SolutionFeature, ContactSubmission, AdminUser } from './types'
 import { escapeHtml } from './announcements'
 
@@ -1518,6 +1519,7 @@ const CS_INQUIRY_LABELS: Record<string, string> = {
   product: '제품 문의', solution: '솔루션 문의', support: '기술 지원', partnership: '파트너십', etc: '기타',
 }
 const CS_STATUS_MAP: Record<string, [string, string]> = {
+  spam: ['#6b7280', '스팸'],
   new: ['#dc3545', '미처리'],
   in_progress: ['#fd7e14', '처리중'],
   resolved: ['#28a745', '완료'],
@@ -1531,7 +1533,9 @@ admin.get('/contacts', async (c) => {
   const filter = c.req.query('status') || 'all'
   const db = c.env.itmoou_db
   const user = await getCurrentUser(c)
-  const where = filter === 'all' ? '' : `WHERE status = '${filter}'`
+  const allowed = new Set(['all', 'new', 'in_progress', 'resolved', 'spam'])
+  const f = allowed.has(filter) ? filter : 'all'
+  const where = f === 'all' ? "WHERE status != 'spam'" : `WHERE status = '${f}'`
   const { results } = await db.prepare(
     `SELECT * FROM contact_submissions ${where} ORDER BY created_at DESC`
   ).all<ContactSubmission>()
@@ -1539,9 +1543,9 @@ admin.get('/contacts', async (c) => {
   const counts = await db.prepare(
     "SELECT status, COUNT(*) as cnt FROM contact_submissions GROUP BY status"
   ).all<{status:string;cnt:number}>()
-  const cntMap: Record<string,number> = { new:0, in_progress:0, resolved:0 }
+  const cntMap: Record<string,number> = { new:0, in_progress:0, resolved:0, spam:0 }
   for (const r of counts.results) cntMap[r.status] = r.cnt
-  const total = Object.values(cntMap).reduce((a,b)=>a+b,0)
+  const total = cntMap.new + cntMap.in_progress + cntMap.resolved
 
   const tabStyle = (key: string) => {
     const active = filter === key
@@ -1556,8 +1560,10 @@ admin.get('/contacts', async (c) => {
         <td style="color:#888;font-size:0.82rem;">${r.created_at?.slice(0,16)}</td>
         <td>${escapeHtml(r.name)}<br><span style="font-size:0.78rem;color:#888;">${r.lang === 'en' ? '🇺🇸' : '🇰🇷'} ${escapeHtml(r.email)}</span></td>
         <td><span style="background:#e6f0ff;color:#0052A5;padding:0.2rem 0.5rem;border-radius:4px;font-size:0.8rem;">${CS_INQUIRY_LABELS[r.inquiry_type] || r.inquiry_type}</span></td>
-        <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:0.88rem;">${escapeHtml(r.message)}</td>
-        <td style="font-size:0.82rem;color:${r.assigned_to_name ? '#333' : '#bbb'};">${r.assigned_to_name ? escapeHtml(r.assigned_to_name) : '미배정'}</td>
+        <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:0.88rem;">${escapeHtml(r.message)}${r.status === 'spam' ? `<br><span style="font-size:0.75rem;color:#999;">점수 ${r.spam_score ?? 0} · ${escapeHtml(r.spam_reasons || '')}</span>` : ''}</td>
+        <td style="font-size:0.82rem;color:${r.assigned_to_name ? '#333' : '#bbb'};">${r.status === 'spam'
+          ? `<form method="POST" action="/admin/contacts/${r.id}/unspam" onclick="event.stopPropagation()" style="display:inline;"><button type="submit" class="btn-sm">스팸 아님</button></form>`
+          : (r.assigned_to_name ? escapeHtml(r.assigned_to_name) : '미배정')}</td>
       </tr>`).join('')
 
   return c.html(adminBase('문의 관리', `
@@ -1568,7 +1574,12 @@ admin.get('/contacts', async (c) => {
       <a href="/admin/contacts?status=new" ${tabStyle('new')}>🔴 미처리 (${cntMap.new})</a>
       <a href="/admin/contacts?status=in_progress" ${tabStyle('in_progress')}>🟠 처리중 (${cntMap.in_progress})</a>
       <a href="/admin/contacts?status=resolved" ${tabStyle('resolved')}>🟢 완료 (${cntMap.resolved})</a>
+      <a href="/admin/contacts?status=spam" ${tabStyle('spam')}>🚫 스팸 (${cntMap.spam})</a>
+      <form method="POST" action="/admin/contacts/rescore" style="margin-left:auto;" onsubmit="return confirm('미처리 문의 전체를 스팸 규칙으로 다시 분류합니다. 스팸으로 판정된 건은 스팸 탭으로 이동하며 「스팸 아님」으로 되돌릴 수 있습니다.')">
+        <button type="submit" class="btn-sm">미처리 재분류</button>
+      </form>
     </div>
+    ${f === 'spam' ? '<p style="font-size:0.82rem;color:#888;margin:-0.75rem 0 1rem;">접수 시 규칙 점수 4 이상이면 알림 없이 여기로 격리됩니다. 잘못 걸렸으면 「스팸 아님」으로 미처리에 되돌립니다.</p>' : ''}
 
     <div class="admin-card">
       <table class="admin-table">
@@ -1580,12 +1591,37 @@ admin.get('/contacts', async (c) => {
             <th style="width:180px;">고객</th>
             <th style="width:100px;">유형</th>
             <th>내용</th>
-            <th style="width:90px;">담당자</th>
+            <th style="width:90px;">${f === 'spam' ? '복구' : '담당자'}</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
       </table>
     </div>`, user))
+})
+
+// 미처리(new) 문의를 스팸 규칙으로 다시 채점. 기준 이상은 status='spam', 나머지는 점수만 기록. 되돌리기 = /contacts/:id/unspam
+admin.post('/contacts/rescore', async (c) => {
+  const db = c.env.itmoou_db
+  const { results } = await db.prepare("SELECT id, name, email, phone, inquiry_type, message FROM contact_submissions WHERE status = 'new'")
+    .all<{ id: number; name: string; email: string; phone: string; inquiry_type: string; message: string }>()
+  const stmts: D1PreparedStatement[] = []
+  let moved = 0
+  for (const r of results) {
+    const { company, body } = splitStoredMessage(r.message)
+    const sc = scoreSpam({ name: r.name, email: r.email, phone: r.phone || '', company, inquiry_type: r.inquiry_type, message: body }, { legacyTypesOk: true })
+    const spam = isSpamScore(sc.score)
+    if (spam) moved++
+    stmts.push(db.prepare('UPDATE contact_submissions SET status = ?, spam_score = ?, spam_reasons = ? WHERE id = ?')
+      .bind(spam ? 'spam' : 'new', sc.score, sc.reasons.join(','), r.id))
+  }
+  if (stmts.length) await db.batch(stmts)
+  return c.redirect(`/admin/contacts?status=spam&rescored=${moved}`)
+})
+
+admin.post('/contacts/:id/unspam', async (c) => {
+  const id = parseInt(c.req.param('id'))
+  await c.env.itmoou_db.prepare("UPDATE contact_submissions SET status = 'new' WHERE id = ? AND status = 'spam'").bind(id).run()
+  return c.redirect('/admin/contacts?status=new')
 })
 
 admin.get('/contacts/:id', async (c) => {
@@ -1694,6 +1730,7 @@ admin.get('/contacts/:id', async (c) => {
                   <option value="new" ${r.status==='new'?'selected':''}>🔴 미처리</option>
                   <option value="in_progress" ${r.status==='in_progress'?'selected':''}>🟠 처리중</option>
                   <option value="resolved" ${r.status==='resolved'?'selected':''}>🟢 완료</option>
+                  <option value="spam" ${r.status==='spam'?'selected':''}>🚫 스팸</option>
                 </select>
               </div>
               <div class="form-group" style="margin-bottom:0;">
