@@ -952,11 +952,11 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
   const turnstile = opts.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${opts.turnstileSiteKey}" data-size="flexible" style="margin:0.5rem 0 0.25rem"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ''
   const formToken = opts.formToken || ''
   const notice = opts.success
-    ? `<div class="fgroup full"><div class="form-note ok">문의가 접수되었습니다. 영업일 기준 1일 내 회신드리겠습니다.${opts.ticketNo ? ` (접수번호 ${opts.ticketNo})` : ''}</div></div>`
+    ? `<div class="fgroup full"><div class="form-note ok">문의가 접수되었습니다. 빠른 시일 내에 회신드리겠습니다.${opts.ticketNo ? ` (접수번호 ${opts.ticketNo})` : ''}</div></div>`
     : opts.error
       ? `<div class="fgroup full"><div class="form-note err">${opts.error}</div></div>`
       : ''
-  return v2Head('/contact', '문의하기 | 아이티무유', '파일럿 참여, 제품 데모, 파트너십. 어떤 문의든 영업일 기준 1일 내 회신드립니다.') + `
+  return v2Head('/contact', '문의하기 | 아이티무유', '파일럿 참여, 제품 데모, 파트너십. 어떤 문의든 빠른 시일 내에 회신드립니다.') + `
 <header class="gnb" id="gnb">
   <div class="wrap gnb-inner">
     <a href="/" class="logo"><img src="/images/logo-web.png" alt="아이티무유"></a>
@@ -1000,7 +1000,7 @@ export function v2Contact(opts: { formToken?: string; error?: string; success?: 
           <div class="sec-head" style="margin-bottom: 36px;">
             <p class="label">Contact</p>
             <h2>무엇이든 물어보세요</h2>
-            <p class="sub">파일럿 참여, 제품 데모, 파트너십. 영업일 기준 1일 내 회신드립니다.</p>
+            <p class="sub">파일럿 참여, 제품 데모, 파트너십. 빠른 시일 내에 회신드립니다.</p>
           </div>
           <form class="cform" method="post" action="/contact">${notice}<input type="text" name="_hp" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="_t" value="${formToken}">
             <div class="fgroup">
