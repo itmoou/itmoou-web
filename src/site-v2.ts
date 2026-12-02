@@ -442,7 +442,7 @@ export function v2Company(history: { year: string; content: string }[] = []): st
         <div class="map-box">
           <div id="daumRoughmapContainer1769348918868" class="root_daum_roughmap root_daum_roughmap_landing" style="width:100%;"></div>
         </div>
-        <script charset="UTF-8" class="daum_roughmap_loader_script" src="https://ssl.daumcdn.net/dmaps/map_js_init/roughmapLoader.js"></script>
+        <script charset="UTF-8" class="daum_roughmap_loader_script" src="https://t1.kakaocdn.net/kakaomapweb/roughmap/loader/prod/roughmapLoader.js"></script>
         <script charset="UTF-8">
           new daum.roughmap.Lander({
             "timestamp" : "1769348918868",

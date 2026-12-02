@@ -877,7 +877,7 @@ function getLocationHTML(lang: Language = 'ko', sections: Record<string, string>
   const seoTitle = sections['seo_title'] || undefined
   const seoDesc = sections['seo_description'] || undefined
   const defaultMapEmbed = `<div id="daumRoughmapContainer1769348918868" class="root_daum_roughmap root_daum_roughmap_landing" style="width: 100%;"></div>
-              <script charset="UTF-8" class="daum_roughmap_loader_script" src="https://ssl.daumcdn.net/dmaps/map_js_init/roughmapLoader.js"></script>
+              <script charset="UTF-8" class="daum_roughmap_loader_script" src="https://t1.kakaocdn.net/kakaomapweb/roughmap/loader/prod/roughmapLoader.js"></script>
               <script charset="UTF-8">
                 new daum.roughmap.Lander({
                   "timestamp" : "1769348918868",
