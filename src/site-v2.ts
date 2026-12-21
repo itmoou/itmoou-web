@@ -151,7 +151,6 @@ export function v2Home(): string {
       <div class="svc reveal">
         <div class="svc-body">
           <div class="svc-logo">Logi<b>Nexio</b></div>
-          <span class="svc-tag"><span class="dot" aria-hidden="true"></span>2026 V1 베타 · 파일럿 모집 중</span>
           <h3>수출 업무 전체를 하나의 흐름으로 잇는<br>물류 올인원 SaaS</h3>
           <p class="desc">
             수주 등록부터 3D 적재 시뮬레이션, 포워더 견적 비교, 수출 서류 자동 생성,
@@ -333,7 +332,7 @@ export function v2Company(history: { year: string; content: string }[] = []): st
   const timelineHtml = history.length
     ? '<ul class="timeline reveal">' + [...byYear.entries()].map(([yr, items]) =>
         `<li><span class="yr">${yr}</span><span class="tx">${items.join('<br>')}</span></li>`).join('') + '</ul>'
-    : '<ul class="timeline reveal"><li><span class="yr">2026</span><span class="tx">LogiNexio V1 베타 · 파일럿 파트너 모집</span></li></ul>'
+    : ''
 
   return v2Head('/company', '회사소개 | 아이티무유', '기술로 세상을 움직이다. 아이티무유의 비전, 미션, 걸어온 길을 소개합니다.') + `
 <header class="gnb" id="gnb">
@@ -423,7 +422,7 @@ export function v2Company(history: { year: string; content: string }[] = []): st
     </div>
   </section>
 
-  <section class="ways" style="padding: 120px 0;">
+  ${timelineHtml ? `<section class="ways" style="padding: 120px 0;">
     <div class="wrap">
       <div class="sec-head reveal">
         <p class="label">History</p>
@@ -431,7 +430,7 @@ export function v2Company(history: { year: string; content: string }[] = []): st
       </div>
       ${timelineHtml}
     </div>
-  </section>
+  </section>` : ''}
 
   <section class="info-sec" style="padding: 0 0 128px;">
     <div class="wrap">
@@ -551,7 +550,6 @@ export function v2Service(): string {
       <div class="svc reveal">
         <div class="svc-body">
           <div class="svc-logo">Logi<b>Nexio</b></div>
-          <span class="svc-tag"><span class="dot" aria-hidden="true"></span>2026 V1 베타 · 파일럿 모집 중</span>
           <p class="svc-h3">수출 업무 전체를 하나의 흐름으로 잇는<br>물류 올인원 SaaS</p>
           <p class="desc">
             수주 등록부터 3D 적재 시뮬레이션, 포워더 견적 비교, 수출 서류 자동 생성,
